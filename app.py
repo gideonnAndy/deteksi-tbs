@@ -1,6 +1,6 @@
 """Dashboard deteksi dan klasifikasi kematangan TBS kelapa sawit (YOLO).
-Memenuhi kebutuhan fungsional F-01 sampai F-06 (Tabel 3.9) dan mencatat
-waktu total untuk kriteria K7 (unggah + inferensi + penggambaran hasil)."""
+Fitur: unggah citra, pengaturan parameter, deteksi, ringkasan hasil, detail
+deteksi dengan unduhan, dan penanganan galat."""
 import io
 import time
 from pathlib import Path
@@ -12,7 +12,6 @@ from PIL import Image, UnidentifiedImageError
 
 MODEL_PATH = Path(__file__).parent / "model_terbaik.pt"
 MAX_MB = 10
-BATAS_K7_DETIK = 10.0
 URUTAN_KELAS = ["Decayed", "Fully Ripe", "Immature", "Over Ripe", "Partially Ripe"]
 
 st.set_page_config(page_title="Deteksi Kematangan TBS", page_icon="🌴", layout="wide")
@@ -66,10 +65,11 @@ if not jalan:
     st.stop()
 
 # ---------------- F-03: jalankan deteksi ----------------
-t0 = time.perf_counter()  # K7 mencakup validasi/pembacaan citra, inferensi, dan penggambaran
+t0 = time.perf_counter()  # waktu total mencakup inferensi dan penggambaran hasil
 model = muat_model()
 t_inf0 = time.perf_counter()
-hasil = model.predict(np.array(img), imgsz=640, conf=conf, iou=iou,
+# Ultralytics memperlakukan array numpy sebagai BGR (konvensi OpenCV), jadi citra RGB dibalik dulu
+hasil = model.predict(np.ascontiguousarray(np.array(img)[..., ::-1]), imgsz=640, conf=conf, iou=iou,
                       augment=tta, device="cpu", verbose=False)[0]
 t_inf = time.perf_counter() - t_inf0
 anotasi = Image.fromarray(hasil.plot()[..., ::-1])
@@ -100,9 +100,7 @@ k1, k2, k3, k4 = st.columns(4)
 k1.metric("Total tandan", len(detail))
 k2.metric("Rata-rata confidence", f"{skor.mean():.3f}")
 k3.metric("Waktu inferensi", f"{t_inf:.3f} s")
-k4.metric("Waktu total (K7)", f"{t_total:.3f} s",
-          delta="≤ 10 s: terpenuhi" if t_total <= BATAS_K7_DETIK else "> 10 s: tidak terpenuhi",
-          delta_color="normal" if t_total <= BATAS_K7_DETIK else "inverse")
+k4.metric("Waktu total", f"{t_total:.3f} s")
 
 kiri, kanan = st.columns([3, 2])
 with kiri:
